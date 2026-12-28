@@ -160,10 +160,6 @@ export async function listPromoterRoutes(input: { page: number; pageSize: number
 }
 
 export async function applyPromoterRouteChange(input: PromoterRouteMutation) {
-  if (!env.omegaApi.url || !env.omegaApi.key || !env.omegaApi.writeKey) {
-    throw new OmegaApiError("Integracao de escrita com a API Omega nao configurada.", 503);
-  }
-
   const isCreate = input.action === "CREATE";
   const url = isCreate
     ? `${env.omegaApi.url}/v1/promotores`
@@ -174,6 +170,21 @@ export async function applyPromoterRouteChange(input: PromoterRouteMutation) {
       ? { expectedUpdatedAt: input.expectedUpdatedAt, data: input.data }
       : { expectedUpdatedAt: input.expectedUpdatedAt };
 
+  return writePromoterRoutes(url, isCreate ? "POST" : input.action === "UPDATE" ? "PATCH" : "DELETE", body, promoterMutationResponseSchema);
+}
+
+export async function applyPromoterBatch(promotor: string, codpromotor: string | null, changes: PromoterRouteMutation[]) {
+  const schema = z.object({ results: z.array(promoterMutationResponseSchema).length(changes.length) });
+  const response = await writePromoterRoutes(
+    `${env.omegaApi.url}/v1/promotores/lote`, "POST", { promotor, codpromotor, changes }, schema
+  );
+  return response.results;
+}
+
+async function writePromoterRoutes<T>(url: string, method: string, body: unknown, schema: z.ZodType<T>) {
+  if (!env.omegaApi.url || !env.omegaApi.key || !env.omegaApi.writeKey) {
+    throw new OmegaApiError("Integracao de escrita com a API Omega nao configurada.", 503);
+  }
   const controller = new AbortController();
   const timeoutMs = Number.isFinite(env.omegaApi.timeoutMs) && env.omegaApi.timeoutMs > 0
     ? env.omegaApi.timeoutMs
@@ -182,7 +193,7 @@ export async function applyPromoterRouteChange(input: PromoterRouteMutation) {
 
   try {
     const response = await fetch(url, {
-      method: isCreate ? "POST" : input.action === "UPDATE" ? "PATCH" : "DELETE",
+      method,
       headers: {
         "X-API-Key": env.omegaApi.key,
         "X-Write-API-Key": env.omegaApi.writeKey,
@@ -198,7 +209,7 @@ export async function applyPromoterRouteChange(input: PromoterRouteMutation) {
       throw await omegaApiError(response, "API Omega recusou a alteracao da rota de promotor.");
     }
 
-    const parsed = promoterMutationResponseSchema.safeParse(await response.json());
+    const parsed = schema.safeParse(await response.json());
     if (!parsed.success) {
       throw new OmegaApiError("API Omega retornou uma resposta de alteracao invalida.", 502);
     }

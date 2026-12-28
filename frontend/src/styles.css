@@ -844,6 +844,33 @@ body:has(.modal-backdrop) {
 }
 
 .route-modal { width: min(1180px, 100%); }
+.modal-card.promoter-editor {
+  width: min(1500px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.promoter-editor .modal-header,
+.promoter-editor .modal-actions {
+  margin: 0;
+  align-items: center;
+}
+
+.promoter-editor > label { max-width: 440px; }
+.promoter-editor .table-wrap { overflow: auto; min-height: 120px; }
+.promoter-editor table { min-width: 1130px; table-layout: fixed; }
+.promoter-editor th, .promoter-editor td { padding: 6px; font-size: .88rem; }
+.promoter-editor th:first-child, .promoter-editor th:last-child { width: 112px; }
+.promoter-editor th:nth-child(2) { width: 23%; }
+.promoter-editor th:nth-child(4) { width: 115px; }
+.promoter-editor th:nth-child(5) { width: 160px; }
+.promoter-editor th:nth-child(6) { width: 115px; }
+.promoter-editor td input, .promoter-editor td select { padding: 8px; min-height: 38px; }
+.promoter-editor .removed { background: #fff0ec; }
+.promoter-editor .removed input, .promoter-editor .removed select { text-decoration: line-through; }
+.promoter-editor .table-wrap > button { margin: 10px; position: sticky; left: 10px; }
+.promoter-header-actions { flex-wrap: wrap; }
 .modal-card-sm { width: min(540px, 100%); }
 .modal-card-wide { width: min(1080px, 100%); }
 

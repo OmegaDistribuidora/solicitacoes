@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
 import { useAuth } from "../components/AuthProvider";
 import { apiJson } from "../services/api";
+import PromoterEditor from "./PromoterEditor";
 
 const DAYS = ["Segunda-Feira", "Ter\u00e7a-Feira", "Quarta-Feira", "Quinta-Feira", "Sexta-Feira", "S\u00e1bado"];
 const EMPTY_FORM = {
@@ -100,11 +101,17 @@ const RotaPromotorPage = forwardRef(function RotaPromotorPage(_, ref) {
   const [page, setPage] = useState(1);
   const [pageInfo, setPageInfo] = useState({ total: 0, totalPages: 1 });
   const [editing, setEditing] = useState(undefined);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [formError, setFormError] = useState("");
 
   useImperativeHandle(ref, () => ({
+    openEditor() {
+      setNotice("");
+      setEditorOpen(true);
+    },
     openCreate() {
       setEditing(null);
     }
@@ -181,12 +188,21 @@ const RotaPromotorPage = forwardRef(function RotaPromotorPage(_, ref) {
     <div className="page-stack">
       <section className="table-card">
         <div className="toolbar"><h2>Rotas atuais</h2><div className="inline-actions"><input placeholder="Promotor, cliente ou codigo" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { setPage(1); setAppliedQuery(query); } }} /><button className="secondary-btn" onClick={() => { setPage(1); setAppliedQuery(query); }}>Buscar</button></div></div>
+        {notice && <p role="status">{notice}</p>}
         {error ? <p className="error-text">{error}</p> : null}
         <div className="table-wrap"><table><thead><tr><th>Promotor</th><th>Cliente</th><th>Area</th><th>Frequencia</th><th>Dia</th><th>Status</th><th>Acoes</th></tr></thead><tbody>{entries.map((entry) => <tr key={entry.sourceId}><td>{entry.codpromotor ? `${entry.codpromotor} - ` : ""}{entry.promotor || "-"}</td><td>{entry.codcli} - {entry.cliente || "-"}</td><td>{entry.areaatuacao || "-"}</td><td>{entry.frequencia || "-"}</td><td>{entry.dia || "-"}</td><td>{entry.status || "-"}</td><td><div className="inline-actions"><button className="secondary-btn compact-btn" onClick={() => setEditing(entry)}>Editar</button><button className="danger-btn compact-btn" onClick={() => requestDelete(entry)}>Excluir</button></div></td></tr>)}</tbody></table></div>
         {!entries.length ? <div className="empty-state">Nenhuma rota encontrada.</div> : null}
         <div className="pagination-bar"><button className="secondary-btn compact-btn" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Pagina {page} de {pageInfo.totalPages}</span><button className="secondary-btn compact-btn" disabled={page >= pageInfo.totalPages} onClick={() => setPage((current) => current + 1)}>Proxima</button></div>
       </section>
       <section className="table-card"><h2>Historico</h2>{historyRequests.length ? <div className="table-wrap"><table><thead><tr><th>ID</th><th>Acao</th><th>Promotor</th><th>Cliente</th><th>Rota</th><th>Solicitante</th><th>Status</th></tr></thead><tbody>{requestRows(historyRequests)}</tbody></table></div> : <div className="empty-state">Nenhuma alteracao concluida.</div>}</section>
+      {editorOpen && <PromoterEditor token={token} days={DAYS} defaults={EMPTY_FORM}
+        onClose={() => setEditorOpen(false)}
+        onSaved={result => {
+          setEditorOpen(false);
+          setNotice(result.warning || `Rota salva no Omega. ${result.saved} alteração(ões) aplicada(s).`);
+          load();
+        }}
+      />}
       {editing !== undefined ? <RequestForm entry={editing} saving={saving} error={formError} onClose={() => { setEditing(undefined); setFormError(""); }} onSave={saveRequest} /> : null}
     </div>
   );

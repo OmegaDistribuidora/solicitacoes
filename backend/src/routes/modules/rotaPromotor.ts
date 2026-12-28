@@ -5,7 +5,7 @@ import prisma from "../../lib/prisma";
 import { recordAudit } from "../../lib/audit";
 import { requireAuth, requireModuleAccess } from "../../lib/security";
 import { nowFortaleza } from "../../lib/dates";
-import { applyPromoterRouteChange, listPromoterRoutes, OmegaApiError } from "../../lib/omegaApi";
+import { applyPromoterBatch, applyPromoterRouteChange, listPromoterRoutes, OmegaApiError } from "../../lib/omegaApi";
 
 const VALID_DAYS = [
   "Segunda-Feira",
@@ -97,6 +97,93 @@ export async function registerRotaPromotorRoutes(app: FastifyInstance): Promise<
       }
       throw error;
     }
+  });
+
+  app.get("/api/modules/rota-promotor/editor", async (_, reply) => {
+    try {
+      const entries = [];
+      for (let page = 1; ; page++) {
+        const result = await listPromoterRoutes({ page, pageSize: 100, query: "" });
+        entries.push(...result.entries);
+        if (page >= result.totalPages) break;
+      }
+      return { entries };
+    } catch (error) {
+      if (error instanceof OmegaApiError) return reply.code(error.statusCode).send({ message: error.message });
+      throw error;
+    }
+  });
+
+  app.post("/api/modules/rota-promotor/lote", async (request, reply) => {
+    const actor = request.authUser!;
+    const parsed = z.object({
+      promotor: z.string().trim().min(1).max(500),
+      codpromotor: nullableText,
+      changes: z.array(createRequestSchema).min(1).max(1000)
+    }).safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ message: parsed.error.issues[0].message });
+    const { promotor, codpromotor } = parsed.data;
+    const changes: Parameters<typeof applyPromoterBatch>[2] = [];
+    for (const item of parsed.data.changes) {
+      const { action, sourceId, expectedUpdatedAt } = item;
+      if (action !== "CREATE" && (!sourceId || !expectedUpdatedAt)) {
+        return reply.code(400).send({ message: "Atualize a lista antes de editar." });
+      }
+      if (action === "DELETE") {
+        changes.push({ action, sourceId: sourceId!, expectedUpdatedAt: expectedUpdatedAt! });
+        continue;
+      }
+      if (!item.data) return reply.code(400).send({ message: "Dados do cliente obrigatórios." });
+      const data = normalizeRouteData({ ...item.data, promotor, codpromotor });
+      changes.push(action === "CREATE"
+        ? { action, sourceId: randomUUID(), data }
+        : { action, sourceId: sourceId!, expectedUpdatedAt: expectedUpdatedAt!, data });
+    }
+    const pending = await prisma.$transaction(changes.map(change => prisma.promoterRouteRequest.create({
+      data: {
+        action: change.action, sourceId: change.sourceId, requesterUserId: actor.userId,
+        status: "APPROVED", reviewedAt: nowFortaleza(), reviewReason: "Aplicação automática em lote.",
+        requestedData: "data" in change ? change.data : undefined
+      }
+    })));
+    let results;
+    try {
+      results = await applyPromoterBatch(promotor, cleanText(codpromotor), changes);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Falha ao salvar a rota.";
+      const uncertain = error instanceof OmegaApiError && error.statusCode >= 500;
+      await prisma.promoterRouteRequest.updateMany({
+        where: { id: { in: pending.map(item => item.id) } },
+        data: { status: "FAILED", applyError: message }
+      });
+      if (error instanceof OmegaApiError) return reply.code(error.statusCode).send({
+        message: uncertain ? `${message} Confira a rota antes de tentar novamente.` : message
+      });
+      throw error;
+    }
+    try {
+      await prisma.$transaction(async tx => {
+        for (const [index, result] of results.entries()) {
+          const item = pending[index];
+          await tx.promoterRouteRequest.update({
+            where: { id: item.id },
+            data: {
+              status: "APPLIED", appliedAt: nowFortaleza(),
+              currentData: result.previous || undefined, requestedData: result.entry || undefined
+            }
+          });
+          await recordAudit({
+            actor, action: `APPLY_PROMOTER_ROUTE_${item.action}`, entityType: "PROMOTER_ROUTE_REQUEST",
+            entityId: item.id, summary: `Rota de ${promotor} alterada em lote (${item.action}).`,
+            before: result.previous, after: result.entry
+          }, tx);
+        }
+      });
+    } catch (error) {
+      request.log.error(error);
+      return { warning: "Rota salva no Omega. Houve uma falha ao atualizar o histórico." };
+    }
+    return { saved: results.length };
   });
 
   app.get("/api/modules/rota-promotor/requests", async (request, reply) => {

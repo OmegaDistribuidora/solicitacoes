@@ -22,7 +22,12 @@ export default function PromotoresPage() {
             {!booksOnly ? <button type="button" className={tab === "rota" ? "is-active" : ""} onClick={() => setSearchParams({ aba: "rota" })}>Rota</button> : null}
             <button type="button" className={tab === "books" ? "is-active" : ""} onClick={() => setSearchParams({ aba: "books" })}>Books</button>
           </div>
-          {tab === "rota" ? <button type="button" className="primary-btn promoter-new-route" onClick={() => routePageRef.current?.openCreate()}>Nova rota</button> : null}
+          {tab === "rota" ? (
+            <>
+              <button type="button" className="secondary-btn" onClick={() => routePageRef.current?.openEditor()}>Editar Promotor</button>
+              <button type="button" className="primary-btn promoter-new-route" onClick={() => routePageRef.current?.openCreate()}>Nova rota</button>
+            </>
+          ) : null}
           {tab === "books" && canCreateBook ? <button type="button" className="primary-btn promoter-new-route" onClick={() => booksPageRef.current?.openCreate()}>Novo book</button> : null}
         </div>
       </section>
